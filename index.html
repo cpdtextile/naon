@@ -93,12 +93,27 @@
         .btn-server.active {
             background: linear-gradient(135deg, var(--button-active-start), var(--button-active-end)) !important;
         }
-        .local-compat-bar {
-            display: none; align-items: center; justify-content: space-between;
-            flex-wrap: wrap; gap: 8px; padding: 8px 12px;
-            background: rgba(102, 126, 234, 0.16); border-bottom: 1px solid var(--card-border); font-size: 12px;
+        .stream-toolbar {
+            display: none; flex-direction: column; gap: 8px;
+            padding: 10px 12px;
+            background: rgba(102, 126, 234, 0.14);
+            border-bottom: 1px solid var(--card-border);
+            font-size: 12px;
         }
-        .local-compat-bar.visible { display: flex; }
+        .stream-toolbar.visible { display: flex; }
+        .stream-toolbar-top {
+            display: flex; align-items: center; justify-content: space-between;
+            flex-wrap: wrap; gap: 8px;
+        }
+        .stream-warning-outside {
+            color: #fde68a;
+            background: rgba(245, 158, 11, 0.12);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-size: 11px;
+            line-height: 1.4;
+        }
         .btn-compat {
             padding: 6px 12px; border-radius: 6px; border: 1px solid var(--card-border);
             background: rgba(0,0,0,0.5); color: #fff; font-size: 11px; font-weight: 600; cursor: pointer;
@@ -113,12 +128,7 @@
             position: relative; width: 100%; height: 56.25vw; max-height: 520px; min-height: 260px; background: #000;
         }
         .player-iframe {
-            position: relative; z-index: 2; width: 100%; height: 100%; border: none; background: #000;
-        }
-        .player-underlay-note {
-            position: absolute; inset: 0; z-index: 1;
-            display: flex; flex-direction: column; align-items: center; justify-content: center;
-            text-align: center; padding: 16px; gap: 10px; color: #cbd5e1; font-size: 12px;
+            width: 100%; height: 100%; border: none; background: #000; display: block;
         }
         .match-card {
             background: var(--card-bg); border-radius: 12px; border: 1px solid var(--card-border);
@@ -168,12 +178,16 @@
                 <div class="loading"><div class="spinner"></div><div>Memuat server...</div></div>
             </div>
 
-            <div class="local-compat-bar" id="localCompatBar">
-                <div id="localCompatInfo">Jalur: <strong>Edge Frame</strong></div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button class="btn-compat" id="btnNextEdgeOrLink" onclick="cycleStreamSource()" type="button">Ganti Sumber / Edge</button>
-                    <a class="btn-compat btn-open-tab" id="btnOpenDirectTab" href="#" rel="noopener noreferrer" target="_blank">Buka Tab Baru</a>
-                    <button class="btn-compat" onclick="reloadActiveStream()" type="button">Muat Ulang</button>
+            <div class="stream-toolbar" id="localCompatBar">
+                <div class="stream-toolbar-top">
+                    <div id="localCompatInfo">Sumber: <strong>Edge Embed</strong></div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <a class="btn-compat btn-open-tab" id="btnOpenDirectTab" href="#" rel="noopener noreferrer" target="_blank">Buka Tab Stream</a>
+                        <button class="btn-compat" onclick="reloadActiveStream()" type="button">Muat Ulang</button>
+                    </div>
+                </div>
+                <div class="stream-warning-outside">
+                    Jika pemutar di bawah kosong atau diblokir server asal, klik <strong>Buka Tab Stream</strong> untuk memutar langsung di tab baru.
                 </div>
             </div>
 
@@ -213,9 +227,8 @@
         let edgeList = [];
         let currentPlayer = null;
         let matchData = null;
-
-        let channelCandidates = [];
-        let candidateIdx = 0;
+        let activeStreamUrl = '';
+        let activeStreamType = '';
 
         const initEdges = (data) => {
             const edges = Array.isArray(data.edges) ? data.edges : [];
@@ -286,107 +299,82 @@
             return json;
         };
 
-        const buildCandidatesForChannel = (channel) => {
+        const getStreamUrlForChannel = (channel) => {
             const t = Math.floor(Date.now() / 1000);
             const visitorId = getVisitorId();
             const ch = channel.ch ?? '';
             const p = CONFIG.P_VALUE;
-            const type = channel.type || '';
             const chLink = isHttpUrl(channel.link) ? channel.link.trim() : '';
 
-            const list = [];
-            if (chLink) {
-                list.push({ label: 'Channel Link', url: chLink, type });
+            if (chLink && (channel.type === 'HLS' || isDirectMediaUrl(chLink))) {
+                return { label: 'HLS Direct', url: chLink, type: 'HLS' };
             }
 
-            const edgesToTry = edgeList.length > 0 ? edgeList : CONFIG.FALLBACK_FRAME_URLs;
-            edgesToTry.forEach((edgeBase, idx) => {
-                const sep = edgeBase.includes('?') ? '&' : '?';
-                const frameUrl = `${edgeBase}${sep}ch=${encodeURIComponent(ch)}&p=${p}&token=${encodeURIComponent(visitorId)}&kt=${t}`;
-                list.push({ label: `Edge #${idx + 1}`, url: frameUrl, type });
-            });
-
-            return list;
+            const edges = edgeList.length > 0 ? edgeList : CONFIG.FALLBACK_FRAME_URLs;
+            const edgeBase = edges[Math.floor(Math.random() * edges.length)];
+            const sep = edgeBase.includes('?') ? '&' : '?';
+            return {
+                label: 'Edge Embed',
+                url: `${edgeBase}${sep}ch=${encodeURIComponent(ch)}&p=${p}&token=${encodeURIComponent(visitorId)}&kt=${t}`,
+                type: channel.type || 'Frame'
+            };
         };
 
-        const renderClapprHls = (sourceUrl, container) => {
+        const renderStreamInContainer = (url, type) => {
+            const container = document.getElementById('playerContainer');
             container.innerHTML = '';
-            if (currentPlayer && currentPlayer.destroy) { currentPlayer.destroy(); currentPlayer = null; }
-            currentPlayer = new Clappr.Player({
-                source: sourceUrl,
-                mimeType: "application/x-mpegURL",
-                disableErrorScreen: true,
-                autoPlay: true,
-                height: "100%",
-                width: "100%",
-                parentId: "#playerContainer"
-            });
+            if (currentPlayer && currentPlayer.destroy) {
+                currentPlayer.destroy();
+                currentPlayer = null;
+            }
+            if (!isHttpUrl(url)) return;
+
+            if (type === 'HLS' || isDirectMediaUrl(url)) {
+                currentPlayer = new Clappr.Player({
+                    source: url,
+                    mimeType: "application/x-mpegURL",
+                    disableErrorScreen: true,
+                    autoPlay: true,
+                    height: "100%",
+                    width: "100%",
+                    parentId: "#playerContainer"
+                });
+            } else {
+                const iframe = document.createElement('iframe');
+                iframe.className = 'player-iframe';
+                iframe.setAttribute('width', '100%');
+                iframe.setAttribute('height', '100%');
+                iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen');
+                iframe.setAttribute('allowfullscreen', 'allowfullscreen');
+                iframe.setAttribute('frameBorder', '0');
+                iframe.setAttribute('src', url);
+                container.appendChild(iframe);
+            }
         };
 
-        const renderIframeDirect = (srcUrl, container) => {
-            container.innerHTML = '';
-            if (currentPlayer && currentPlayer.destroy) { currentPlayer.destroy(); currentPlayer = null; }
-
-            const underlay = document.createElement('div');
-            underlay.className = 'player-underlay-note';
-            underlay.innerHTML = `
-                <div>Jika server sumber menolak tampil di dalam kotak embed, ketuk <strong>Ganti Sumber / Edge</strong> atau <strong>Buka Tab Baru</strong>.</div>
-            `;
-            container.appendChild(underlay);
-
-            const iframe = document.createElement('iframe');
-            iframe.className = 'player-iframe';
-            iframe.setAttribute('width', '100%');
-            iframe.setAttribute('height', '100%');
-            iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen');
-            iframe.setAttribute('allowfullscreen', 'allowfullscreen');
-            iframe.setAttribute('frameBorder', '0');
-            iframe.setAttribute('src', srcUrl);
-            container.appendChild(iframe);
-        };
-
-        const syncCompatBar = () => {
+        const syncToolbar = (label, url) => {
             const bar = document.getElementById('localCompatBar');
             const infoEl = document.getElementById('localCompatInfo');
             const openTabBtn = document.getElementById('btnOpenDirectTab');
-            if (!bar || !channelCandidates.length) return;
-
-            const cur = channelCandidates[candidateIdx % channelCandidates.length];
-            infoEl.innerHTML = `Jalur: <strong>${escapeHtml(cur.label)}</strong> (${candidateIdx + 1}/${channelCandidates.length})`;
+            if (!bar) return;
+            infoEl.innerHTML = `Sumber: <strong>${escapeHtml(label)}</strong>`;
             if (openTabBtn) {
-                openTabBtn.href = isHttpUrl(cur.url) ? cur.url : '#';
+                openTabBtn.href = isHttpUrl(url) ? url : '#';
             }
             bar.classList.add('visible');
         };
 
-        const playCurrentCandidate = () => {
-            const container = document.getElementById('playerContainer');
-            if (!channelCandidates.length) return;
-            const cur = channelCandidates[candidateIdx % channelCandidates.length];
-            if (!isHttpUrl(cur.url)) return;
-
-            if (cur.type === 'HLS' || isDirectMediaUrl(cur.url)) {
-                renderClapprHls(cur.url, container);
-            } else {
-                renderIframeDirect(cur.url, container);
-            }
-            syncCompatBar();
-        };
-
-        const cycleStreamSource = () => {
-            if (!channelCandidates.length) return;
-            candidateIdx = (candidateIdx + 1) % channelCandidates.length;
-            playCurrentCandidate();
-        };
-
         const reloadActiveStream = () => {
-            playCurrentCandidate();
+            if (!activeStreamUrl) return;
+            renderStreamInContainer(activeStreamUrl, activeStreamType);
         };
 
         const selectChannel = (channel) => {
-            channelCandidates = buildCandidatesForChannel(channel);
-            candidateIdx = 0;
-            playCurrentCandidate();
+            const picked = getStreamUrlForChannel(channel);
+            activeStreamUrl = picked.url;
+            activeStreamType = picked.type;
+            syncToolbar(picked.label, picked.url);
+            renderStreamInContainer(picked.url, picked.type);
         };
 
         const updateMatchInfo = (match, lang = 'en') => {
