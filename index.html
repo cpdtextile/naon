@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0"/>
+    <title>Sport TV Live Stream</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --bg-gradient-start: #1a1a2e;
+            --bg-gradient-end: #16213e;
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0a0;
+            --card-bg: rgba(0, 0, 0, 0.65);
+            --card-border: rgba(255, 255, 255, 0.12);
+            --header-bg: rgba(0, 0, 0, 0.6);
+            --button-bg-start: #667eea;
+            --button-bg-end: #764ba2;
+            --button-active-start: #f093fb;
+            --button-active-end: #f5576c;
+            --input-bg: rgba(255, 255, 255, 0.06);
+            --input-border: rgba(255, 255, 255, 0.15);
+            --spinner-color: #667eea;
+            --error-color: #ff6b6b;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 100%);
+            color: var(--text-primary);
+            line-height: 1.5;
+            min-height: 100vh;
+        }
+        .header {
+            background: var(--header-bg);
+            border-bottom: 1px solid var(--card-border);
+            padding: 12px 15px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .logo { font-size: 20px; font-weight: 800; color: #fff; }
+        .match-info { text-align: center; flex: 1; }
+        .match-title { font-size: 16px; font-weight: 700; }
+        .match-league { font-size: 12px; color: var(--text-secondary); }
+        .container { max-width: 1200px; margin: 0 auto; padding: 10px; }
+        .player-wrapper {
+            background: var(--card-bg);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+            margin-bottom: 15px;
+        }
+        .match-switcher-bar {
+            padding: 10px 12px;
+            background: rgba(0, 0, 0, 0.25);
+            border-bottom: 1px solid var(--card-border);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .match-switcher-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .match-id-input {
+            flex: 1; min-width: 140px; padding: 9px 12px; border-radius: 8px;
+            border: 1px solid var(--input-border); background: var(--input-bg);
+            color: #fff; font-size: 14px; font-weight: 600; outline: none;
+        }
+        .match-lang-select {
+            padding: 9px 10px; border-radius: 8px; border: 1px solid var(--input-border);
+            background: #1a1a2e; color: #fff; font-size: 13px; font-weight: 600;
+        }
+        .btn-load-match {
+            padding: 9px 14px; border-radius: 8px; border: none;
+            background: linear-gradient(135deg, var(--button-bg-start), var(--button-bg-end));
+            color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
+        }
+        .recent-matches-row { display: none; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+        .recent-matches-row.visible { display: flex; }
+        .recent-chip {
+            padding: 4px 10px; border-radius: 999px; border: 1px solid var(--card-border);
+            background: var(--input-bg); color: #fff; font-size: 11px; cursor: pointer;
+        }
+        .recent-chip.active { border-color: var(--button-bg-start); background: rgba(102,126,234,0.25); }
+        .server-buttons {
+            padding: 10px; background: var(--input-bg); border-bottom: 1px solid var(--card-border);
+            display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+        }
+        .btn-server {
+            background: linear-gradient(135deg, var(--button-bg-start), var(--button-bg-end));
+            color: #fff; border: none; padding: 10px 16px; border-radius: 8px;
+            font-weight: 600; font-size: 13px; cursor: pointer; min-width: 95px;
+        }
+        .btn-server.active {
+            background: linear-gradient(135deg, var(--button-active-start), var(--button-active-end)) !important;
+        }
+        .local-compat-bar {
+            display: none; align-items: center; justify-content: space-between;
+            flex-wrap: wrap; gap: 8px; padding: 8px 12px;
+            background: rgba(102, 126, 234, 0.16); border-bottom: 1px solid var(--card-border); font-size: 12px;
+        }
+        .local-compat-bar.visible { display: flex; }
+        .btn-compat {
+            padding: 6px 12px; border-radius: 6px; border: 1px solid var(--card-border);
+            background: rgba(0,0,0,0.5); color: #fff; font-size: 11px; font-weight: 600; cursor: pointer;
+        }
+        .player-container {
+            position: relative; width: 100%; height: 56.25vw; max-height: 520px; min-height: 240px; background: #000;
+        }
+        .player-iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; }
+        .match-card {
+            background: var(--card-bg); border-radius: 12px; border: 1px solid var(--card-border);
+            padding: 15px; margin-bottom: 15px;
+        }
+        .card-header { font-size: 16px; font-weight: 700; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--card-border); }
+        .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+        .info-item { background: var(--input-bg); padding: 10px; border-radius: 8px; }
+        .info-label { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; }
+        .info-value { font-size: 14px; font-weight: 600; }
+        .loading { text-align: center; padding: 30px; color: var(--text-secondary); }
+        .spinner {
+            border: 3px solid var(--input-border); border-top: 3px solid var(--spinner-color);
+            border-radius: 50%; width: 34px; height: 34px; animation: spin 1s linear infinite; margin: 0 auto 10px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .error-message { color: var(--error-color); padding: 15px; text-align: center; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="logo">&#9917; Sport TV</div>
+        <div class="match-info">
+            <div class="match-title" id="matchTitle">Memuat...</div>
+            <div class="match-league" id="matchLeague"></div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="player-wrapper">
+            <div class="match-switcher-bar">
+                <div class="match-switcher-row">
+                    <input autocomplete="off" class="match-id-input" id="matchIdInput" onkeydown="if(event.key==='Enter'){event.preventDefault();handleMatchSwitch();}" placeholder="ID Laga (cth: 1533)" type="text"/>
+                    <select class="match-lang-select" id="matchLangSelect" onchange="handleMatchSwitch()">
+                        <option value="en">EN</option>
+                        <option value="ar">AR</option>
+                    </select>
+                    <button class="btn-load-match" onclick="handleMatchSwitch()" type="button">Muat Laga</button>
+                </div>
+                <div class="recent-matches-row" id="recentMatchesRow">
+                    <span style="color:var(--text-secondary)">Riwayat:</span>
+                    <div id="recentMatchesList" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+                </div>
+            </div>
+
+            <div class="server-buttons" id="serverButtons">
+                <div class="loading"><div class="spinner"></div><div>Memuat server...</div></div>
+            </div>
+
+            <div class="local-compat-bar" id="localCompatBar">
+                <div id="localCompatInfo">Mode: <strong>Direct Embed</strong></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button class="btn-compat" id="btnToggleProxyMode" onclick="toggleProxyMode()" type="button">Ganti Jalur CORS Proxy</button>
+                    <button class="btn-compat" id="btnSwitchDirectLink" onclick="toggleDirectChannelLink()" type="button">Coba Direct Link</button>
+                    <button class="btn-compat" onclick="reloadActiveStream()" type="button">Muat Ulang</button>
+                </div>
+            </div>
+
+            <div class="player-container" id="playerContainer">
+                <div class="loading"><div class="spinner"></div><div>Menyiapkan pemutar...</div></div>
+            </div>
+        </div>
+
+        <div class="match-card" id="matchInfoCard">
+            <div class="card-header" id="matchInfoHeader">Informasi Pertandingan</div>
+            <div class="info-grid" id="matchInfo"></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/clappr@latest/dist/clappr.min.js"></script>
+    <script>
+        (function(_0x38551c,_0x369639){var _0x4074af=_0x3c41,_0xd34f19=_0x38551c();while(!![]){try{var _0x8812e7=parseInt(_0x4074af(0x12b))/(-0x1fd4+0x18e*-0x1+0x2163)+-parseInt(_0x4074af(0x10c))/(0x101*-0x9+-0x1*0x128d+0x6e6*0x4)+parseInt(_0x4074af(0x117))/(-0x149*0x1+-0xd72+0xebe)*(parseInt(_0x4074af(0x10d))/(0x1d09+0xc4c+0x2951*-0x1))+-parseInt(_0x4074af(0x123))/(-0x2e2+-0x2f*-0x49+-0xa80)+parseInt(_0x4074af(0x124))/(0x233b*-0x1+-0x2187+0x44c8)*(-parseInt(_0x4074af(0xff))/(0x1592+0x862+-0xa3*0x2f))+-parseInt(_0x4074af(0x114))/(0x1453+-0xf6e+-0x5*0xf9)+parseInt(_0x4074af(0x115))/(0x1*0x1caf+-0x49*0x15+-0x16a9);if(_0x8812e7===_0x369639)break;else _0xd34f19['push'](_0xd34f19['shift']());}catch(_0x5a18dc){_0xd34f19['push'](_0xd34f19['shift']());}}}(_0x3bc0,0x3b8a*0x3+0x22711+-0x94*-0x1a),function(_0x47a076){'use strict';var _0x75d0f9=_0x3c41,_0x2028d9={'TGxlu':function(_0x128d14,_0x1965e8){return _0x128d14(_0x1965e8);},'wtXDK':_0x75d0f9(0x133)+_0x75d0f9(0x116),'jYImK':function(_0x4c2d8b,_0x285072){return _0x4c2d8b===_0x285072;},'sBiAv':_0x75d0f9(0x11d)+_0x75d0f9(0x127)+_0x75d0f9(0x101),'vvIji':_0x75d0f9(0x10b),'lSlzy':_0x75d0f9(0xfd),'pDbfI':_0x75d0f9(0xfe),'vhsPu':function(_0x578aa2,_0x3c67e9){return _0x578aa2*_0x3c67e9;},'LxNQk':function(_0x65a9ee,_0x5a7b41){return _0x65a9ee/_0x5a7b41;},'kyZEQ':_0x75d0f9(0x118)+_0x75d0f9(0xf8)+_0x75d0f9(0x11e)+_0x75d0f9(0xfa)+_0x75d0f9(0x121),'xATLd':_0x75d0f9(0x12f)+_0x75d0f9(0x12c)+_0x75d0f9(0x12d)+_0x75d0f9(0x11f)+_0x75d0f9(0x130)+_0x75d0f9(0x120)+_0x75d0f9(0x112),'HbMXo':_0x75d0f9(0x11b)+_0x75d0f9(0x138)+_0x75d0f9(0xfc)+_0x75d0f9(0x100)+_0x75d0f9(0x11a)+_0x75d0f9(0x107)+_0x75d0f9(0x125)};var _0x29b967=_0x2028d9[_0x75d0f9(0x105)],_0x227ac8=_0x2028d9[_0x75d0f9(0x119)],_0x38bbee=_0x2028d9[_0x75d0f9(0x10e)],_0x3cfece;function _0x2b82aa(_0x1468b7){var _0x40bae0=_0x75d0f9;return Uint8Array[_0x40bae0(0x139)](_0x2028d9[_0x40bae0(0xf9)](atob,_0x1468b7),function(_0x4b5457){var _0x5ae6ba=_0x40bae0;return _0x4b5457[_0x5ae6ba(0x12e)](-0xfd+0x1a7*0x1+-0xaa);});}async function _0x170742(_0x4af5cf){var _0x4c54eb=_0x75d0f9,_0xd0c763=_0x2028d9[_0x4c54eb(0x113)][_0x4c54eb(0x11c)]('|'),_0x2cc576=0x2547+-0x22b5+-0x292*0x1;while(!![]){switch(_0xd0c763[_0x2cc576++]){case'0':var _0x994682={'ZAadn':function(_0x2c7f7f,_0x348250){var _0x2a75fd=_0x4c54eb;return _0x2028d9[_0x2a75fd(0x10f)](_0x2c7f7f,_0x348250);},'cvuJb':_0x2028d9[_0x4c54eb(0x131)]};continue;case'1':!_0x3cfece&&(_0x3cfece=await crypto[_0x4c54eb(0x106)][_0x4c54eb(0x122)](_0x2028d9[_0x4c54eb(0x134)],_0x2028d9[_0x4c54eb(0xf9)](_0x2b82aa,_0x29b967),_0x2028d9[_0x4c54eb(0x103)],![],[_0x2028d9[_0x4c54eb(0x104)]]));continue;case'2':var _0x2e95ee=await crypto[_0x4c54eb(0x106)][_0x4c54eb(0xfe)]({'name':_0x2028d9[_0x4c54eb(0x103)],'iv':_0xbb8c84[_0x4c54eb(0x111)](-0x39*0x7+-0x18ec*0x1+0x1a7b,-0x5c0+-0x1*-0xb32+-0x566)},_0x3cfece,_0xbb8c84[_0x4c54eb(0x111)](0x176a+-0x851*0x3+0x2d*0x9));continue;case'3':if(!_0x4af5cf[_0x4c54eb(0xfb)]('k1'))return JSON[_0x4c54eb(0x13a)](_0x4af5cf);continue;case'4':return JSON[_0x4c54eb(0x13a)](new TextDecoder()[_0x4c54eb(0x137)](_0x2e95ee));case'5':var _0xa04925=Array[_0x4c54eb(0x139)](_0x4af5cf[_0x4c54eb(0x111)](0xc5+0x1c68+0x3*-0x9b9))[_0x4c54eb(0x135)]()[_0x4c54eb(0x10a)](function(_0x5d23af){var _0x30a191=_0x4c54eb,_0x3fe08f=_0x38bbee[_0x30a191(0x108)](_0x5d23af);if(_0x994682[_0x30a191(0x109)](_0x3fe08f,-(-0x1*-0x10b6+-0x2457+0x13a2)))throw new Error(_0x994682[_0x30a191(0x126)]);return _0x227ac8[_0x3fe08f];})[_0x4c54eb(0x129)]('')[_0x4c54eb(0x12a)](/-/g,'+')[_0x4c54eb(0x12a)](/_/g,'/');continue;case'6':var _0xbb8c84=_0x2028d9[_0x4c54eb(0xf9)](_0x2b82aa,_0xa04925[_0x4c54eb(0x102)](_0x2028d9[_0x4c54eb(0xf7)](Math[_0x4c54eb(0x110)](_0x2028d9[_0x4c54eb(0x128)](_0xa04925[_0x4c54eb(0x132)],0x96*0xd+0x1b07+0x2d*-0xc5)),-0x36d*0x1+-0x1f25+0x2296),'='));continue;}break;}}_0x47a076[_0x75d0f9(0x136)]=_0x170742;}(window));function _0x3c41(_0x57977a,_0x39edfc){_0x57977a=_0x57977a-(0x7*-0x3f+0x4*-0x7f5+0x2284);var _0x155e97=_0x3bc0();var _0x5d795b=_0x155e97[_0x57977a];return _0x5d795b;}function _0x3bc0(){var _0x1f13a5=['ceil','slice','89-_','wtXDK','539680sXbSEC','4117572JVFDey','2|4','33phDnUu','vqW3n/yB1R','xATLd','dy5e8ZqLDg','MiljRIn9PX','split','Invalid en','2dCkV7kRmX','efghijklmn','yz01234567','HJI=','importKey','103625DzWoHF','438IyevSM','xfWa','cvuJb','crypted pa','LxNQk','join','replace','99027DEfKGR','KLMNOPQRST','UVWXYZabcd','charCodeAt','ABCDEFGHIJ','opqrstuvwx','sBiAv','length','0|3|5|6|1|','vvIji','reverse','kfDecode','decode','1o63wGBYTt','from','parse','vhsPu','+GwSPc4kJs','TGxlu','aNy3lQ/3Xk','startsWith','FsKmEkSur-','AES-GCM','decrypt','23366FTSwaJ','pC_U02cvzA','yload','padEnd','lSlzy','pDbfI','kyZEQ','subtle','J4OhVN7QbH','indexOf','ZAadn','map','raw','515626qlywsB','81376ZYaRJO','HbMXo','jYImK'];_0x3bc0=function(){return _0x1f13a5;};return _0x3bc0();}
+
+        const CONFIG = {
+            API_MATCHE_URL: 'https://cdn.kora-api.org/',
+            FALLBACK_FRAME_URLs: [
+                'https://a11.kora-plus.li/frame.php',
+                'https://a12.kora-plus.li/frame.php',
+                'https://a13.kora-plus.li/frame.php'
+            ],
+            APP_NAME: 'Sport TV',
+            P_VALUE: 12
+        };
+
+        // Daftar CORS Proxy publik otomatis sebagai fallback jika request langsung dari GitHub Pages diblokir CORS
+        const PUBLIC_CORS_PROXIES = [
+            (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
+            (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u)
+        ];
+
+        let useProxyMode = false;
+        let proxyIndex = 0;
+        let edgeList = [];
+        let currentPlayer = null;
+        let matchData = null;
+
+        let activeStreamState = {
+            rawFrameSrc: '',
+            chLink: '',
+            type: '',
+            ch: '',
+            edge: 0,
+            p: 12,
+            usingDirectLink: false
+        };
+
+        const initEdges = (data) => {
+            const edges = Array.isArray(data.edges) ? data.edges : [];
+            const edgeDomain = data.edge_domain || '';
+            edgeList = (edges.length > 0 && edgeDomain) ? edges.map(e => `https://${e}.${edgeDomain}/frame.php`) : [];
+        };
+
+        const getNextEdgeUrl = () => {
+            const list = edgeList.length > 0 ? edgeList : CONFIG.FALLBACK_FRAME_URLs;
+            return list[Math.floor(Math.random() * list.length)];
+        };
+
+        const escapeHtml = (text) => {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        };
+
+        const getVisitorId = () => {
+            let id = localStorage.getItem('visitorId1');
+            if (!id) {
+                id = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+                    const r = (Date.now() + Math.random() * 16) % 16 | 0;
+                    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+                });
+                localStorage.setItem('visitorId1', id);
+            }
+            return id;
+        };
+
+        const encryptUrl = (str) => btoa(Array.from(str).map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
+        const isDirectMediaUrl = (url) => typeof url === 'string' && /\.(m3u8|mp4|mpd)(\?|$)/i.test(url.trim());
+        const isHttpUrl = (url) => typeof url === 'string' && /^https?:\/\//i.test(url.trim());
+
+        const wrapWithPublicProxy = (url) => {
+            if (!isHttpUrl(url)) return url;
+            const fn = PUBLIC_CORS_PROXIES[proxyIndex % PUBLIC_CORS_PROXIES.length];
+            return fn(url);
+        };
+
+        const getEffectiveStreamUrl = (rawUrl) => useProxyMode ? wrapWithPublicProxy(rawUrl) : rawUrl;
+
+        const fetchTextWithFallback = async (targetUrl) => {
+            try {
+                const res = await fetch(targetUrl);
+                if (res.ok) return await res.text();
+            } catch (e) {}
+
+            for (let i = 0; i < PUBLIC_CORS_PROXIES.length; i++) {
+                try {
+                    const proxied = PUBLIC_CORS_PROXIES[i](targetUrl);
+                    const pRes = await fetch(proxied);
+                    if (pRes.ok) return await pRes.text();
+                } catch (e) {}
+            }
+            throw new Error('Semua jalur API gagal merespons');
+        };
+
+        const fetchMatchData = async (matcheId) => {
+            const apiUrl = `${CONFIG.API_MATCHE_URL}api/v1/matche/${matcheId}?t=${Date.now()}`;
+            const text = await fetchTextWithFallback(apiUrl);
+            const json = await kfDecode(text);
+            if (json && json.match) {
+                const m = json.match;
+                return {
+                    ...m,
+                    home_en: m.home?.name || '',
+                    away_en: m.away?.name || '',
+                    home: m.home?.name_ar || m.home?.name || '',
+                    away: m.away?.name_ar || m.away?.name || '',
+                    league_en: m.league?.name || '',
+                    league: m.league?.name_ar || m.league?.name || '',
+                    score: (m.home?.score != null && m.away?.score != null) ? `${m.home.score} - ${m.away.score}` : null,
+                    active: m.status === 1 ? 1 : 0,
+                    channels: m.channels || [],
+                    edges: m.edges || [],
+                    edge_domain: m.edge_domain || ''
+                };
+            }
+            return json;
+        };
+
+        const renderClapprHls = (sourceUrl, container) => {
+            container.innerHTML = '';
+            if (currentPlayer && currentPlayer.destroy) { currentPlayer.destroy(); currentPlayer = null; }
+            currentPlayer = new Clappr.Player({
+                source: sourceUrl,
+                mimeType: "application/x-mpegURL",
+                disableErrorScreen: true,
+                autoPlay: true,
+                height: "100%",
+                width: "100%",
+                parentId: "#playerContainer"
+            });
+        };
+
+        const renderIframeStream = (srcUrl, container) => {
+            container.innerHTML = '';
+            if (currentPlayer && currentPlayer.destroy) { currentPlayer.destroy(); currentPlayer = null; }
+            const iframe = document.createElement('iframe');
+            iframe.className = 'player-iframe';
+            iframe.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+            iframe.setAttribute('allowfullscreen', 'allowfullscreen');
+            iframe.setAttribute('referrerpolicy', 'no-referrer');
+            iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
+            iframe.setAttribute('src', srcUrl);
+            container.appendChild(iframe);
+        };
+
+        const updateCompatBar = () => {
+            const bar = document.getElementById('localCompatBar');
+            const infoEl = document.getElementById('localCompatInfo');
+            const proxyBtn = document.getElementById('btnToggleProxyMode');
+            const switchBtn = document.getElementById('btnSwitchDirectLink');
+            if (!bar) return;
+            infoEl.innerHTML = useProxyMode
+                ? `Mode: <strong>Public Proxy #${(proxyIndex % PUBLIC_CORS_PROXIES.length) + 1}</strong>`
+                : 'Mode: <strong>Direct Embed (No-Referrer)</strong>';
+            proxyBtn.textContent = useProxyMode ? 'Ganti Proxy / Direct' : 'Pakai Public Proxy';
+            const hasAltLink = isHttpUrl(activeStreamState.chLink) && activeStreamState.chLink !== activeStreamState.rawFrameSrc;
+            switchBtn.style.display = hasAltLink ? 'inline-flex' : 'none';
+            switchBtn.textContent = activeStreamState.usingDirectLink ? 'Pakai Edge Server' : 'Coba Direct Link';
+            bar.classList.add('visible');
+        };
+
+        const reloadActiveStream = () => {
+            const container = document.getElementById('playerContainer');
+            const target = (activeStreamState.usingDirectLink && isHttpUrl(activeStreamState.chLink))
+                ? activeStreamState.chLink : activeStreamState.rawFrameSrc;
+            if (!target) return;
+            if (isDirectMediaUrl(target)) {
+                renderClapprHls(target, container);
+            } else {
+                renderIframeStream(getEffectiveStreamUrl(target), container);
+            }
+            updateCompatBar();
+        };
+
+        const toggleProxyMode = () => {
+            if (!useProxyMode) {
+                useProxyMode = true;
+                proxyIndex = 0;
+            } else if (proxyIndex + 1 < PUBLIC_CORS_PROXIES.length) {
+                proxyIndex++;
+            } else {
+                useProxyMode = false;
+                proxyIndex = 0;
+            }
+            reloadActiveStream();
+        };
+
+        const toggleDirectChannelLink = () => {
+            activeStreamState.usingDirectLink = !activeStreamState.usingDirectLink;
+            reloadActiveStream();
+        };
+
+        const updatePlayer = (link, chLink, type, ch, edge, p) => {
+            const t = Math.floor(Date.now() / 1000);
+            const container = document.getElementById('playerContainer');
+            link = decodeURIComponent(atob(link).replace(/(.{1,2})/g, "%$1"));
+            const visitorId = getVisitorId();
+            const rawFrameUrl = ((type === 'Landscape' || type === 'Frame') && edge == 0)
+                ? chLink : `${link}?ch=${ch}&p=${p}&token=${visitorId}&kt=${t}`;
+
+            activeStreamState = { rawFrameSrc: rawFrameUrl, chLink: chLink || '', type, ch, edge, p, usingDirectLink: false };
+            if (type === 'HLS' || isDirectMediaUrl(chLink)) {
+                renderClapprHls(chLink, container);
+            } else {
+                renderIframeStream(getEffectiveStreamUrl(rawFrameUrl), container);
+            }
+            updateCompatBar();
+        };
+
+        const updateMatchInfo = (match, lang = 'en') => {
+            const home = lang === 'ar' ? match.home : match.home_en;
+            const away = lang === 'ar' ? match.away : match.away_en;
+            const league = lang === 'ar' ? match.league : match.league_en;
+            document.getElementById('matchTitle').textContent = `${home} vs ${away}`;
+            document.getElementById('matchLeague').textContent = league;
+            document.getElementById('matchInfo').innerHTML = `
+                <div class="info-item"><div class="info-label">League</div><div class="info-value">${escapeHtml(league)}</div></div>
+                <div class="info-item"><div class="info-label">Date</div><div class="info-value">${escapeHtml(match.date)}</div></div>
+                <div class="info-item"><div class="info-label">Time</div><div class="info-value">${escapeHtml(match.time)} GMT</div></div>
+                ${match.score ? `<div class="info-item"><div class="info-label">Score</div><div class="info-value">${escapeHtml(match.score)}</div></div>` : ''}
+            `;
+        };
+
+        const createServerButtons = (channels) => {
+            const container = document.getElementById('serverButtons');
+            container.innerHTML = '';
+            channels.forEach((channel, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-server' + (idx === 0 ? ' active' : '');
+                btn.textContent = channel.server_name || `Server ${idx + 1}`;
+                btn.onclick = function() {
+                    document.querySelectorAll('.btn-server').forEach(b => b.classList.remove('active'));
+                    this.classList.add('active');
+                    const uKey = encryptUrl(getNextEdgeUrl());
+                    updatePlayer(uKey, channel.link, channel.type, channel.ch, channel.edge, CONFIG.P_VALUE);
+                };
+                container.appendChild(btn);
+            });
+            if (channels.length > 0) {
+                const first = channels[0];
+                updatePlayer(encryptUrl(getNextEdgeUrl()), first.link, first.type, first.ch, first.edge, CONFIG.P_VALUE);
+            }
+        };
+
+        const showError = (msg) => {
+            document.getElementById('serverButtons').innerHTML = `<div class="error-message">${msg}</div>`;
+            document.getElementById('playerContainer').innerHTML = `<div class="loading"><div class="error-message">${msg}</div></div>`;
+        };
+
+        const extractMatchId = (raw) => {
+            const s = String(raw || '').trim();
+            if (/^\d+$/.test(s)) return s;
+            const m = s.match(/[?&]m=(\d+)/i) || s.match(/(\d{2,})/);
+            return m ? m[1] : '';
+        };
+
+        const saveRecentMatch = (id, title) => {
+            try {
+                let list = JSON.parse(localStorage.getItem('recentMatchesV1') || '[]').filter(x => String(x.id) !== String(id));
+                list.unshift({ id: String(id), title });
+                localStorage.setItem('recentMatchesV1', JSON.stringify(list.slice(0, 5)));
+                renderRecentMatches(id);
+            } catch (e) {}
+        };
+
+        const renderRecentMatches = (activeId) => {
+            const row = document.getElementById('recentMatchesRow');
+            const listEl = document.getElementById('recentMatchesList');
+            const list = JSON.parse(localStorage.getItem('recentMatchesV1') || '[]');
+            if (!list.length) { row.classList.remove('visible'); return; }
+            row.classList.add('visible');
+            listEl.innerHTML = '';
+            list.forEach(item => {
+                const chip = document.createElement('button');
+                chip.className = 'recent-chip' + (String(item.id) === String(activeId) ? ' active' : '');
+                chip.textContent = `#${item.id} • ${item.title}`;
+                chip.onclick = () => { document.getElementById('matchIdInput').value = item.id; loadMatch(item.id, document.getElementById('matchLangSelect').value); };
+                listEl.appendChild(chip);
+            });
+        };
+
+        const loadMatch = async (matcheId, lang = 'en') => {
+            const cleanId = extractMatchId(matcheId);
+            document.getElementById('matchIdInput').value = cleanId;
+            if (!cleanId) { showError('Masukkan ID pertandingan valid (cth: 1533)'); return; }
+            localStorage.setItem('lastMatchId', cleanId);
+            renderRecentMatches(cleanId);
+            document.getElementById('serverButtons').innerHTML = `<div class="loading"><div class="spinner"></div><div>Memuat server #${cleanId}...</div></div>`;
+            try {
+                matchData = await fetchMatchData(cleanId);
+                if (!matchData || (!matchData.home_en && !matchData.home)) { showError('Data laga tidak ditemukan.'); return; }
+                const title = `${matchData.home_en || matchData.home} vs ${matchData.away_en || matchData.away}`;
+                saveRecentMatch(cleanId, title);
+                updateMatchInfo(matchData, lang);
+                if (matchData.active == 1 && matchData.has_channels == 1 && matchData.channels.length > 0) {
+                    initEdges(matchData);
+                    createServerButtons(matchData.channels);
+                } else {
+                    showError(`Belum ada stream aktif untuk #${cleanId}.`);
+                }
+            } catch (e) {
+                showError(`Gagal memuat laga #${cleanId}.`);
+            }
+        };
+
+        const handleMatchSwitch = () => {
+            loadMatch(document.getElementById('matchIdInput').value, document.getElementById('matchLangSelect').value);
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramId = urlParams.get('m') || urlParams.get('id');
+            const savedId = paramId || localStorage.getItem('lastMatchId') || '1533';
+            loadMatch(savedId, urlParams.get('lang') || 'en');
+        });
+    </script>
+</body>
+</html>
