@@ -182,13 +182,12 @@
                 <div class="stream-toolbar-top">
                     <div id="localCompatInfo">Sumber: <strong>Edge Embed</strong></div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                        <button class="btn-compat" onclick="cycleCandidate()" type="button">Coba Jalur Berikutnya</button>
                         <a class="btn-compat btn-open-tab" id="btnOpenDirectTab" href="#" rel="noopener noreferrer" target="_blank">Buka Tab Stream</a>
                         <button class="btn-compat" onclick="reloadActiveStream()" type="button">Muat Ulang</button>
                     </div>
                 </div>
                 <div class="stream-warning-outside">
-                    Jika pemutar di bawah kosong atau diblokir server asal, klik <strong>Coba Jalur Berikutnya</strong> atau <strong>Buka Tab Stream</strong>.
+                    Jika pemutar di bawah kosong atau diblokir server asal, klik <strong>Buka Tab Stream</strong> (tutup tab iklan bila muncul).
                 </div>
             </div>
 
@@ -212,32 +211,31 @@
             FALLBACK_FRAME_URLs: [
                 'https://a13.kora-plus.app/frame.php',
                 'https://a12.kora-plus.app/frame.php',
-                'https://a11.kora-plus.app/frame.php',
-                'https://a11.kora-plus.li/frame.php',
-                'https://a12.kora-plus.li/frame.php',
-                'https://a13.kora-plus.li/frame.php'
+                'https://a11.kora-plus.app/frame.php'
             ],
             APP_NAME: 'Sport TV',
             P_VALUE: 12
         };
 
-        const API_FALLBACK_PROXIES = [
-            (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u)
-        ];
-
         let edgeList = [];
         let currentPlayer = null;
         let matchData = null;
-        let candidates = [];
-        let candidateIdx = 0;
+        let activeUrl = '';
+        let activeType = '';
 
         const initEdges = (data) => {
             const edges = Array.isArray(data.edges) ? data.edges : [];
             const edgeDomain = data.edge_domain || '';
-            const dynamicEdges = (edges.length > 0 && edgeDomain)
-                ? edges.map(e => `https://${e}.${edgeDomain}/frame.php`)
-                : [];
-            edgeList = Array.from(new Set([...dynamicEdges, ...CONFIG.FALLBACK_FRAME_URLs]));
+            if (edges.length > 0 && edgeDomain) {
+                edgeList = edges.map(e => `https://${e}.${edgeDomain}/frame.php`);
+            } else {
+                edgeList = [];
+            }
+        };
+
+        const getNextEdgeUrl = () => {
+            const list = edgeList.length > 0 ? edgeList : CONFIG.FALLBACK_FRAME_URLs;
+            return list[Math.floor(Math.random() * list.length)];
         };
 
         const escapeHtml = (text) => {
@@ -261,24 +259,11 @@
         const isDirectMediaUrl = (url) => typeof url === 'string' && /\.(m3u8|mp4|mpd)(\?|$)/i.test(url.trim());
         const isHttpUrl = (url) => typeof url === 'string' && /^https?:\/\//i.test(url.trim());
 
-        const fetchTextWithFallback = async (targetUrl) => {
-            try {
-                const res = await fetch(targetUrl);
-                if (res.ok) return await res.text();
-            } catch (e) {}
-
-            for (let i = 0; i < API_FALLBACK_PROXIES.length; i++) {
-                try {
-                    const pRes = await fetch(API_FALLBACK_PROXIES[i](targetUrl));
-                    if (pRes.ok) return await pRes.text();
-                } catch (e) {}
-            }
-            throw new Error('Semua jalur API gagal merespons');
-        };
-
         const fetchMatchData = async (matcheId) => {
             const apiUrl = `${CONFIG.API_MATCHE_URL}api/v1/matche/${matcheId}?t=${Date.now()}`;
-            const text = await fetchTextWithFallback(apiUrl);
+            const response = await fetch(apiUrl);
+            if (!response.ok) throw new Error('API request failed');
+            const text = await response.text();
             const json = await kfDecode(text);
             if (json && json.match) {
                 const m = json.match;
@@ -292,6 +277,7 @@
                     league: m.league?.name_ar || m.league?.name || '',
                     score: (m.home?.score != null && m.away?.score != null) ? `${m.home.score} - ${m.away.score}` : null,
                     active: m.status === 1 ? 1 : 0,
+                    has_channels: m.has_channels,
                     channels: m.channels || [],
                     edges: m.edges || [],
                     edge_domain: m.edge_domain || ''
@@ -300,62 +286,36 @@
             return json;
         };
 
-        const buildCandidates = (channel) => {
-            const t = Math.floor(Date.now() / 1000);
-            const visitorId = getVisitorId();
-            const ch = channel.ch ?? '';
-            const p = CONFIG.P_VALUE;
-            const list = [];
-
-            const edges = edgeList.length > 0 ? edgeList : CONFIG.FALLBACK_FRAME_URLs;
-            edges.forEach((edgeBase, idx) => {
-                const sep = edgeBase.includes('?') ? '&' : '?';
-                list.push({
-                    label: `Edge #${idx + 1}`,
-                    url: `${edgeBase}${sep}ch=${encodeURIComponent(ch)}&p=${p}&token=${encodeURIComponent(visitorId)}&kt=${t}`,
-                    type: channel.type || 'Frame'
-                });
-            });
-
-            if (isHttpUrl(channel.link)) {
-                list.push({
-                    label: 'Channel Link',
-                    url: channel.link.trim(),
-                    type: channel.type || 'Frame'
-                });
-            }
-
-            return list;
-        };
-
-        const renderStream = (item) => {
+        const renderStream = (url, type, label) => {
             const container = document.getElementById('playerContainer');
             container.innerHTML = '';
-            if (currentPlayer && currentPlayer.destroy) {
+            if (currentPlayer && typeof currentPlayer.destroy === 'function') {
                 currentPlayer.destroy();
                 currentPlayer = null;
             }
-            if (!item || !isHttpUrl(item.url)) return;
+            if (!isHttpUrl(url)) return;
 
-            if (item.type === 'HLS' || isDirectMediaUrl(item.url)) {
+            if (type === 'HLS' || isDirectMediaUrl(url)) {
                 currentPlayer = new Clappr.Player({
-                    source: item.url,
+                    source: url,
                     mimeType: "application/x-mpegURL",
                     disableErrorScreen: true,
                     autoPlay: true,
                     height: "100%",
                     width: "100%",
-                    parentId: "#playerContainer"
+                    parentId: "#playerContainer",
+                    mediacontrol: { seekbar: "#667eea", buttons: "#fff" }
                 });
             } else {
                 const iframe = document.createElement('iframe');
                 iframe.className = 'player-iframe';
                 iframe.setAttribute('width', '100%');
                 iframe.setAttribute('height', '100%');
-                iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen');
+                iframe.setAttribute('allow', 'autoplay; fullscreen');
+                iframe.setAttribute('scrolling', 'no');
                 iframe.setAttribute('allowfullscreen', 'allowfullscreen');
                 iframe.setAttribute('frameBorder', '0');
-                iframe.setAttribute('src', item.url);
+                iframe.setAttribute('src', url);
                 container.appendChild(iframe);
             }
 
@@ -363,29 +323,45 @@
             const infoEl = document.getElementById('localCompatInfo');
             const openTabBtn = document.getElementById('btnOpenDirectTab');
             if (bar) {
-                infoEl.innerHTML = `Sumber: <strong>${escapeHtml(item.label)}</strong> (${candidateIdx + 1}/${candidates.length})`;
-                if (openTabBtn) openTabBtn.href = item.url;
+                infoEl.innerHTML = `Sumber: <strong>${escapeHtml(label)}</strong>`;
+                if (openTabBtn) openTabBtn.href = url;
                 bar.classList.add('visible');
             }
         };
 
-        const cycleCandidate = () => {
-            if (!candidates.length) return;
-            candidateIdx = (candidateIdx + 1) % candidates.length;
-            renderStream(candidates[candidateIdx]);
-        };
-
         const reloadActiveStream = () => {
-            if (!candidates.length) return;
-            renderStream(candidates[candidateIdx]);
+            if (!activeUrl) return;
+            renderStream(activeUrl, activeType, 'Muat Ulang');
         };
 
         const selectChannel = (channel) => {
-            candidates = buildCandidates(channel);
-            candidateIdx = 0;
-            if (candidates.length > 0) {
-                renderStream(candidates[0]);
+            const t = Math.floor(Date.now() / 1000);
+            const visitorId = getVisitorId();
+            const ch = channel.ch ?? '';
+            const p = CONFIG.P_VALUE;
+            const type = channel.type || 'Frame';
+            const edge = channel.edge ?? 1;
+            const chLink = isHttpUrl(channel.link) ? channel.link.trim() : '';
+
+            let targetUrl = '';
+            let label = 'Edge Embed';
+
+            if (type === 'HLS' && chLink) {
+                targetUrl = chLink;
+                label = 'HLS Direct';
+            } else if ((type === 'Landscape' || type === 'Frame') && edge == 0 && chLink) {
+                targetUrl = chLink;
+                label = 'Direct Channel';
+            } else {
+                const edgeBase = getNextEdgeUrl();
+                const sep = edgeBase.includes('?') ? '&' : '?';
+                targetUrl = `${edgeBase}${sep}ch=${encodeURIComponent(ch)}&p=${p}&token=${encodeURIComponent(visitorId)}&kt=${t}`;
+                label = 'Edge Embed';
             }
+
+            activeUrl = targetUrl;
+            activeType = type;
+            renderStream(targetUrl, type, label);
         };
 
         const updateMatchInfo = (match, lang = 'en') => {
@@ -461,7 +437,7 @@
         const loadMatch = async (matcheId, lang = 'en') => {
             const cleanId = extractMatchId(matcheId);
             document.getElementById('matchIdInput').value = cleanId;
-            if (!cleanId) { showError('Masukkan ID pertandingan valid (cth: 1533)'); return; }
+            if (!cleanId) { showError('Masukkan ID pertandingan valid (cth: 1533 / 1542)'); return; }
             localStorage.setItem('lastMatchId', cleanId);
             renderRecentMatches(cleanId);
             document.getElementById('serverButtons').innerHTML = `<div class="loading"><div class="spinner"></div><div>Memuat server #${cleanId}...</div></div>`;
@@ -489,7 +465,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             const urlParams = new URLSearchParams(window.location.search);
             const paramId = urlParams.get('m') || urlParams.get('id');
-            const savedId = paramId || localStorage.getItem('lastMatchId') || '1533';
+            const savedId = paramId || localStorage.getItem('lastMatchId') || '1542';
             loadMatch(savedId, urlParams.get('lang') || 'en');
         });
     </script>
