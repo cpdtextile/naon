@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0"/>
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet"/>
     <title>Sport TV Live Stream</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -150,7 +151,7 @@
 </head>
 <body>
     <div class="header">
-        <div class="logo">&#9917; Sport TV</div>
+        <div class="logo" id="siteLogo">&#9917; Sport TV</div>
         <div class="match-info">
             <div class="match-title" id="matchTitle">Memuat...</div>
             <div class="match-league" id="matchLeague"></div>
@@ -187,7 +188,7 @@
                     </div>
                 </div>
                 <div class="stream-warning-outside">
-                    Jika pemutar di bawah kosong atau diblokir server asal, klik <strong>Buka Tab Stream</strong> (tutup tab iklan bila muncul).
+                    Jika pemutar di bawah kosong atau diblokir server asal, klik <strong>Buka Tab Stream</strong> untuk memutar langsung di tab baru.
                 </div>
             </div>
 
@@ -200,6 +201,11 @@
             <div class="card-header" id="matchInfoHeader">Informasi Pertandingan</div>
             <div class="info-grid" id="matchInfo"></div>
         </div>
+
+        <div class="match-card" id="aboutStreamCard">
+            <div class="card-header" id="aboutStreamHeader">Tentang Siaran</div>
+            <div id="matchDescription" style="color: #d0d0d0; line-height: 1.7;"></div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/clappr@latest/dist/clappr.min.js"></script>
@@ -211,10 +217,7 @@
             FALLBACK_FRAME_URLs: [
                 'https://a13.kora-plus.app/frame.php',
                 'https://a12.kora-plus.app/frame.php',
-                'https://a11.kora-plus.app/frame.php',
-                'https://a11.kora-plus.li/frame.php',
-                'https://a12.kora-plus.li/frame.php',
-                'https://a13.kora-plus.li/frame.php'
+                'https://a11.kora-plus.app/frame.php'
             ],
             APP_NAME: 'Sport TV',
             P_VALUE: 12
@@ -229,12 +232,15 @@
         let activeLabel = 'Edge Embed';
 
         const initEdges = (data) => {
-            const edges = Array.isArray(data.edges) ? data.edges : [];
+            const edges = Array.isArray(data.edges)
+                ? data.edges
+                : (typeof data.edges === 'string' ? JSON.parse(data.edges || '[]') : []);
             const edgeDomain = data.edge_domain || '';
-            const dynamicEdges = (edges.length > 0 && edgeDomain)
-                ? edges.map(e => `https://${e}.${edgeDomain}/frame.php`)
-                : [];
-            edgeList = Array.from(new Set([...dynamicEdges, ...CONFIG.FALLBACK_FRAME_URLs]));
+            if (edges.length > 0 && edgeDomain) {
+                edgeList = edges.map(e => `https://${e}.${edgeDomain}/frame.php`);
+            } else {
+                edgeList = [];
+            }
         };
 
         const getNextEdgeUrl = () => {
@@ -385,6 +391,7 @@
                 <div class="info-item"><div class="info-label">Time</div><div class="info-value">${escapeHtml(match.time)} GMT</div></div>
                 ${match.score ? `<div class="info-item"><div class="info-label">Score</div><div class="info-value">${escapeHtml(match.score)}</div></div>` : ''}
             `;
+            document.getElementById('matchDescription').innerHTML = `Siaran pertandingan <strong>${escapeHtml(home)} vs ${escapeHtml(away)}</strong> (${escapeHtml(league)}) pada <strong>${escapeHtml(match.date)}</strong> pukul <strong>${escapeHtml(match.time)} GMT</strong>.`;
         };
 
         const createServerButtons = (channels) => {
@@ -456,7 +463,7 @@
                 const title = `${matchData.home_en || matchData.home} vs ${matchData.away_en || matchData.away}`;
                 saveRecentMatch(cleanId, title);
                 updateMatchInfo(matchData, lang);
-                if (matchData.active == 1 && matchData.has_channels == 1 && matchData.channels.length > 0) {
+                if (matchData.active == 1 && matchData.has_channels == 1 && matchData.channels && matchData.channels.length > 0) {
                     initEdges(matchData);
                     createServerButtons(matchData.channels);
                 } else {
