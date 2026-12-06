@@ -110,23 +110,15 @@
             font-weight: 700;
         }
         .player-container {
-            position: relative; width: 100%; height: 56.25vw; max-height: 520px; min-height: 250px; background: #000;
+            position: relative; width: 100%; height: 56.25vw; max-height: 520px; min-height: 260px; background: #000;
         }
-        .player-iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; }
-        .embed-fallback-box {
-            position: relative; z-index: 2; width: 100%; height: 100%;
+        .player-iframe {
+            position: relative; z-index: 2; width: 100%; height: 100%; border: none; background: #000;
+        }
+        .player-underlay-note {
+            position: absolute; inset: 0; z-index: 1;
             display: flex; flex-direction: column; align-items: center; justify-content: center;
-            text-align: center; padding: 20px; gap: 12px;
-            background: radial-gradient(circle at center, rgba(30,41,59,0.92), rgba(15,23,42,0.98));
-        }
-        .fallback-title { font-size: 15px; font-weight: 700; color: #fff; }
-        .fallback-desc { font-size: 12px; color: #cbd5e1; max-width: 440px; }
-        .fallback-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-        .btn-primary-tab {
-            padding: 10px 16px; border-radius: 8px; border: none;
-            background: linear-gradient(135deg, #10b981, #059669);
-            color: #fff; font-size: 13px; font-weight: 700; cursor: pointer;
-            text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+            text-align: center; padding: 16px; gap: 10px; color: #cbd5e1; font-size: 12px;
         }
         .match-card {
             background: var(--card-bg); border-radius: 12px; border: 1px solid var(--card-border);
@@ -159,7 +151,7 @@
         <div class="player-wrapper">
             <div class="match-switcher-bar">
                 <div class="match-switcher-row">
-                    <input autocomplete="off" class="match-id-input" id="matchIdInput" onkeydown="if(event.key==='Enter'){event.preventDefault();handleMatchSwitch();}" placeholder="ID Laga (cth: 1533)" type="text"/>
+                    <input autocomplete="off" class="match-id-input" id="matchIdInput" onkeydown="if(event.key==='Enter'){event.preventDefault();handleMatchSwitch();}" placeholder="ID Laga (cth: 1533 / 1542)" type="text"/>
                     <select class="match-lang-select" id="matchLangSelect" onchange="handleMatchSwitch()">
                         <option value="en">EN</option>
                         <option value="ar">AR</option>
@@ -177,10 +169,10 @@
             </div>
 
             <div class="local-compat-bar" id="localCompatBar">
-                <div id="localCompatInfo">Mode: <strong>Direct Embed</strong></div>
+                <div id="localCompatInfo">Jalur: <strong>Edge Frame</strong></div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <a class="btn-compat btn-open-tab" id="btnOpenDirectTab" href="#" rel="noopener noreferrer" target="_blank">Buka Tab Stream</a>
-                    <button class="btn-compat" id="btnSwitchDirectLink" onclick="toggleDirectChannelLink()" type="button">Coba Direct Link</button>
+                    <button class="btn-compat" id="btnNextEdgeOrLink" onclick="cycleStreamSource()" type="button">Ganti Sumber / Edge</button>
+                    <a class="btn-compat btn-open-tab" id="btnOpenDirectTab" href="#" rel="noopener noreferrer" target="_blank">Buka Tab Baru</a>
                     <button class="btn-compat" onclick="reloadActiveStream()" type="button">Muat Ulang</button>
                 </div>
             </div>
@@ -203,6 +195,9 @@
         const CONFIG = {
             API_MATCHE_URL: 'https://cdn.kora-api.org/',
             FALLBACK_FRAME_URLs: [
+                'https://a13.kora-plus.app/frame.php',
+                'https://a12.kora-plus.app/frame.php',
+                'https://a11.kora-plus.app/frame.php',
                 'https://a11.kora-plus.li/frame.php',
                 'https://a12.kora-plus.li/frame.php',
                 'https://a13.kora-plus.li/frame.php'
@@ -219,25 +214,16 @@
         let currentPlayer = null;
         let matchData = null;
 
-        let activeStreamState = {
-            rawFrameSrc: '',
-            chLink: '',
-            type: '',
-            ch: '',
-            edge: 0,
-            p: 12,
-            usingDirectLink: false
-        };
+        let channelCandidates = [];
+        let candidateIdx = 0;
 
         const initEdges = (data) => {
             const edges = Array.isArray(data.edges) ? data.edges : [];
             const edgeDomain = data.edge_domain || '';
-            edgeList = (edges.length > 0 && edgeDomain) ? edges.map(e => `https://${e}.${edgeDomain}/frame.php`) : [];
-        };
-
-        const getNextEdgeUrl = () => {
-            const list = edgeList.length > 0 ? edgeList : CONFIG.FALLBACK_FRAME_URLs;
-            return list[Math.floor(Math.random() * list.length)];
+            const dynamicEdges = (edges.length > 0 && edgeDomain)
+                ? edges.map(e => `https://${e}.${edgeDomain}/frame.php`)
+                : [];
+            edgeList = Array.from(new Set([...dynamicEdges, ...CONFIG.FALLBACK_FRAME_URLs]));
         };
 
         const escapeHtml = (text) => {
@@ -258,7 +244,6 @@
             return id;
         };
 
-        const encryptUrl = (str) => btoa(Array.from(str).map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
         const isDirectMediaUrl = (url) => typeof url === 'string' && /\.(m3u8|mp4|mpd)(\?|$)/i.test(url.trim());
         const isHttpUrl = (url) => typeof url === 'string' && /^https?:\/\//i.test(url.trim());
 
@@ -301,11 +286,27 @@
             return json;
         };
 
-        const getTargetStreamUrl = () => {
-            if (activeStreamState.usingDirectLink && isHttpUrl(activeStreamState.chLink)) {
-                return activeStreamState.chLink;
+        const buildCandidatesForChannel = (channel) => {
+            const t = Math.floor(Date.now() / 1000);
+            const visitorId = getVisitorId();
+            const ch = channel.ch ?? '';
+            const p = CONFIG.P_VALUE;
+            const type = channel.type || '';
+            const chLink = isHttpUrl(channel.link) ? channel.link.trim() : '';
+
+            const list = [];
+            if (chLink) {
+                list.push({ label: 'Channel Link', url: chLink, type });
             }
-            return activeStreamState.rawFrameSrc || activeStreamState.chLink || '';
+
+            const edgesToTry = edgeList.length > 0 ? edgeList : CONFIG.FALLBACK_FRAME_URLs;
+            edgesToTry.forEach((edgeBase, idx) => {
+                const sep = edgeBase.includes('?') ? '&' : '?';
+                const frameUrl = `${edgeBase}${sep}ch=${encodeURIComponent(ch)}&p=${p}&token=${encodeURIComponent(visitorId)}&kt=${t}`;
+                list.push({ label: `Edge #${idx + 1}`, url: frameUrl, type });
+            });
+
+            return list;
         };
 
         const renderClapprHls = (sourceUrl, container) => {
@@ -322,90 +323,70 @@
             });
         };
 
-        const renderEmbedWithFallbackCard = (srcUrl, container) => {
+        const renderIframeDirect = (srcUrl, container) => {
             container.innerHTML = '';
             if (currentPlayer && currentPlayer.destroy) { currentPlayer.destroy(); currentPlayer = null; }
 
-            const safeUrl = isHttpUrl(srcUrl) ? srcUrl : '#';
-
-            const fallbackCard = document.createElement('div');
-            fallbackCard.className = 'embed-fallback-box';
-            fallbackCard.innerHTML = `
-                <div class="fallback-title">Server Sumber Memblokir Embed Langsung di Browser</div>
-                <div class="fallback-desc">Jika pemutar di bawah tidak tampil atau tertulis "menolak untuk terhubung", buka stream langsung di tab baru agar berjalan penuh tanpa blokir iframe.</div>
-                <div class="fallback-actions">
-                    <a class="btn-primary-tab" href="${escapeHtml(safeUrl)}" rel="noopener noreferrer" target="_blank">&#9654; Buka Stream di Tab Baru</a>
-                    <button class="btn-compat" onclick="reloadActiveStream()" type="button">Muat Ulang Embed</button>
-                </div>
+            const underlay = document.createElement('div');
+            underlay.className = 'player-underlay-note';
+            underlay.innerHTML = `
+                <div>Jika server sumber menolak tampil di dalam kotak embed, ketuk <strong>Ganti Sumber / Edge</strong> atau <strong>Buka Tab Baru</strong>.</div>
             `;
-            container.appendChild(fallbackCard);
+            container.appendChild(underlay);
 
-            if (isHttpUrl(srcUrl)) {
-                const iframe = document.createElement('iframe');
-                iframe.className = 'player-iframe';
-                iframe.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
-                iframe.setAttribute('allowfullscreen', 'allowfullscreen');
-                iframe.setAttribute('referrerpolicy', 'no-referrer');
-                iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
-                iframe.setAttribute('src', srcUrl);
-                container.appendChild(iframe);
-            }
+            const iframe = document.createElement('iframe');
+            iframe.className = 'player-iframe';
+            iframe.setAttribute('width', '100%');
+            iframe.setAttribute('height', '100%');
+            iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen');
+            iframe.setAttribute('allowfullscreen', 'allowfullscreen');
+            iframe.setAttribute('frameBorder', '0');
+            iframe.setAttribute('src', srcUrl);
+            container.appendChild(iframe);
         };
 
-        const updateCompatBar = () => {
+        const syncCompatBar = () => {
             const bar = document.getElementById('localCompatBar');
             const infoEl = document.getElementById('localCompatInfo');
             const openTabBtn = document.getElementById('btnOpenDirectTab');
-            const switchBtn = document.getElementById('btnSwitchDirectLink');
-            if (!bar) return;
+            if (!bar || !channelCandidates.length) return;
 
-            const targetUrl = getTargetStreamUrl();
-            infoEl.innerHTML = activeStreamState.usingDirectLink
-                ? 'Sumber: <strong>Direct Channel Link</strong>'
-                : 'Sumber: <strong>Edge Embed</strong>';
-
+            const cur = channelCandidates[candidateIdx % channelCandidates.length];
+            infoEl.innerHTML = `Jalur: <strong>${escapeHtml(cur.label)}</strong> (${candidateIdx + 1}/${channelCandidates.length})`;
             if (openTabBtn) {
-                openTabBtn.href = isHttpUrl(targetUrl) ? targetUrl : '#';
+                openTabBtn.href = isHttpUrl(cur.url) ? cur.url : '#';
             }
-
-            const hasAltLink = isHttpUrl(activeStreamState.chLink) && activeStreamState.chLink !== activeStreamState.rawFrameSrc;
-            switchBtn.style.display = hasAltLink ? 'inline-flex' : 'none';
-            switchBtn.textContent = activeStreamState.usingDirectLink ? 'Pakai Edge Server' : 'Coba Direct Link';
             bar.classList.add('visible');
         };
 
+        const playCurrentCandidate = () => {
+            const container = document.getElementById('playerContainer');
+            if (!channelCandidates.length) return;
+            const cur = channelCandidates[candidateIdx % channelCandidates.length];
+            if (!isHttpUrl(cur.url)) return;
+
+            if (cur.type === 'HLS' || isDirectMediaUrl(cur.url)) {
+                renderClapprHls(cur.url, container);
+            } else {
+                renderIframeDirect(cur.url, container);
+            }
+            syncCompatBar();
+        };
+
+        const cycleStreamSource = () => {
+            if (!channelCandidates.length) return;
+            candidateIdx = (candidateIdx + 1) % channelCandidates.length;
+            playCurrentCandidate();
+        };
+
         const reloadActiveStream = () => {
-            const container = document.getElementById('playerContainer');
-            const target = getTargetStreamUrl();
-            if (!target) return;
-            if (isDirectMediaUrl(target)) {
-                renderClapprHls(target, container);
-            } else {
-                renderEmbedWithFallbackCard(target, container);
-            }
-            updateCompatBar();
+            playCurrentCandidate();
         };
 
-        const toggleDirectChannelLink = () => {
-            activeStreamState.usingDirectLink = !activeStreamState.usingDirectLink;
-            reloadActiveStream();
-        };
-
-        const updatePlayer = (link, chLink, type, ch, edge, p) => {
-            const t = Math.floor(Date.now() / 1000);
-            const container = document.getElementById('playerContainer');
-            link = decodeURIComponent(atob(link).replace(/(.{1,2})/g, "%$1"));
-            const visitorId = getVisitorId();
-            const rawFrameUrl = ((type === 'Landscape' || type === 'Frame') && edge == 0)
-                ? chLink : `${link}?ch=${ch}&p=${p}&token=${visitorId}&kt=${t}`;
-
-            activeStreamState = { rawFrameSrc: rawFrameUrl, chLink: chLink || '', type, ch, edge, p, usingDirectLink: false };
-            if (type === 'HLS' || isDirectMediaUrl(chLink)) {
-                renderClapprHls(chLink, container);
-            } else {
-                renderEmbedWithFallbackCard(rawFrameUrl, container);
-            }
-            updateCompatBar();
+        const selectChannel = (channel) => {
+            channelCandidates = buildCandidatesForChannel(channel);
+            candidateIdx = 0;
+            playCurrentCandidate();
         };
 
         const updateMatchInfo = (match, lang = 'en') => {
@@ -432,14 +413,12 @@
                 btn.onclick = function() {
                     document.querySelectorAll('.btn-server').forEach(b => b.classList.remove('active'));
                     this.classList.add('active');
-                    const uKey = encryptUrl(getNextEdgeUrl());
-                    updatePlayer(uKey, channel.link, channel.type, channel.ch, channel.edge, CONFIG.P_VALUE);
+                    selectChannel(channel);
                 };
                 container.appendChild(btn);
             });
             if (channels.length > 0) {
-                const first = channels[0];
-                updatePlayer(encryptUrl(getNextEdgeUrl()), first.link, first.type, first.ch, first.edge, CONFIG.P_VALUE);
+                selectChannel(channels[0]);
             }
         };
 
