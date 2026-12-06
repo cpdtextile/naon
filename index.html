@@ -182,12 +182,13 @@
                 <div class="stream-toolbar-top">
                     <div id="localCompatInfo">Sumber: <strong>Edge Embed</strong></div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <button class="btn-compat" onclick="cycleCandidate()" type="button">Coba Jalur Berikutnya</button>
                         <a class="btn-compat btn-open-tab" id="btnOpenDirectTab" href="#" rel="noopener noreferrer" target="_blank">Buka Tab Stream</a>
                         <button class="btn-compat" onclick="reloadActiveStream()" type="button">Muat Ulang</button>
                     </div>
                 </div>
                 <div class="stream-warning-outside">
-                    Jika pemutar di bawah kosong atau diblokir server asal, klik <strong>Buka Tab Stream</strong> untuk memutar langsung di tab baru.
+                    Jika pemutar di bawah kosong atau diblokir server asal, klik <strong>Coba Jalur Berikutnya</strong> atau <strong>Buka Tab Stream</strong>.
                 </div>
             </div>
 
@@ -227,8 +228,8 @@
         let edgeList = [];
         let currentPlayer = null;
         let matchData = null;
-        let activeStreamUrl = '';
-        let activeStreamType = '';
+        let candidates = [];
+        let candidateIdx = 0;
 
         const initEdges = (data) => {
             const edges = Array.isArray(data.edges) ? data.edges : [];
@@ -299,39 +300,46 @@
             return json;
         };
 
-        const getStreamUrlForChannel = (channel) => {
+        const buildCandidates = (channel) => {
             const t = Math.floor(Date.now() / 1000);
             const visitorId = getVisitorId();
             const ch = channel.ch ?? '';
             const p = CONFIG.P_VALUE;
-            const chLink = isHttpUrl(channel.link) ? channel.link.trim() : '';
-
-            if (chLink && (channel.type === 'HLS' || isDirectMediaUrl(chLink))) {
-                return { label: 'HLS Direct', url: chLink, type: 'HLS' };
-            }
+            const list = [];
 
             const edges = edgeList.length > 0 ? edgeList : CONFIG.FALLBACK_FRAME_URLs;
-            const edgeBase = edges[Math.floor(Math.random() * edges.length)];
-            const sep = edgeBase.includes('?') ? '&' : '?';
-            return {
-                label: 'Edge Embed',
-                url: `${edgeBase}${sep}ch=${encodeURIComponent(ch)}&p=${p}&token=${encodeURIComponent(visitorId)}&kt=${t}`,
-                type: channel.type || 'Frame'
-            };
+            edges.forEach((edgeBase, idx) => {
+                const sep = edgeBase.includes('?') ? '&' : '?';
+                list.push({
+                    label: `Edge #${idx + 1}`,
+                    url: `${edgeBase}${sep}ch=${encodeURIComponent(ch)}&p=${p}&token=${encodeURIComponent(visitorId)}&kt=${t}`,
+                    type: channel.type || 'Frame'
+                });
+            });
+
+            if (isHttpUrl(channel.link)) {
+                list.push({
+                    label: 'Channel Link',
+                    url: channel.link.trim(),
+                    type: channel.type || 'Frame'
+                });
+            }
+
+            return list;
         };
 
-        const renderStreamInContainer = (url, type) => {
+        const renderStream = (item) => {
             const container = document.getElementById('playerContainer');
             container.innerHTML = '';
             if (currentPlayer && currentPlayer.destroy) {
                 currentPlayer.destroy();
                 currentPlayer = null;
             }
-            if (!isHttpUrl(url)) return;
+            if (!item || !isHttpUrl(item.url)) return;
 
-            if (type === 'HLS' || isDirectMediaUrl(url)) {
+            if (item.type === 'HLS' || isDirectMediaUrl(item.url)) {
                 currentPlayer = new Clappr.Player({
-                    source: url,
+                    source: item.url,
                     mimeType: "application/x-mpegURL",
                     disableErrorScreen: true,
                     autoPlay: true,
@@ -347,34 +355,37 @@
                 iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen');
                 iframe.setAttribute('allowfullscreen', 'allowfullscreen');
                 iframe.setAttribute('frameBorder', '0');
-                iframe.setAttribute('src', url);
+                iframe.setAttribute('src', item.url);
                 container.appendChild(iframe);
             }
-        };
 
-        const syncToolbar = (label, url) => {
             const bar = document.getElementById('localCompatBar');
             const infoEl = document.getElementById('localCompatInfo');
             const openTabBtn = document.getElementById('btnOpenDirectTab');
-            if (!bar) return;
-            infoEl.innerHTML = `Sumber: <strong>${escapeHtml(label)}</strong>`;
-            if (openTabBtn) {
-                openTabBtn.href = isHttpUrl(url) ? url : '#';
+            if (bar) {
+                infoEl.innerHTML = `Sumber: <strong>${escapeHtml(item.label)}</strong> (${candidateIdx + 1}/${candidates.length})`;
+                if (openTabBtn) openTabBtn.href = item.url;
+                bar.classList.add('visible');
             }
-            bar.classList.add('visible');
+        };
+
+        const cycleCandidate = () => {
+            if (!candidates.length) return;
+            candidateIdx = (candidateIdx + 1) % candidates.length;
+            renderStream(candidates[candidateIdx]);
         };
 
         const reloadActiveStream = () => {
-            if (!activeStreamUrl) return;
-            renderStreamInContainer(activeStreamUrl, activeStreamType);
+            if (!candidates.length) return;
+            renderStream(candidates[candidateIdx]);
         };
 
         const selectChannel = (channel) => {
-            const picked = getStreamUrlForChannel(channel);
-            activeStreamUrl = picked.url;
-            activeStreamType = picked.type;
-            syncToolbar(picked.label, picked.url);
-            renderStreamInContainer(picked.url, picked.type);
+            candidates = buildCandidates(channel);
+            candidateIdx = 0;
+            if (candidates.length > 0) {
+                renderStream(candidates[0]);
+            }
         };
 
         const updateMatchInfo = (match, lang = 'en') => {
