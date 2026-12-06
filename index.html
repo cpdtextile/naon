@@ -211,7 +211,10 @@
             FALLBACK_FRAME_URLs: [
                 'https://a13.kora-plus.app/frame.php',
                 'https://a12.kora-plus.app/frame.php',
-                'https://a11.kora-plus.app/frame.php'
+                'https://a11.kora-plus.app/frame.php',
+                'https://a11.kora-plus.li/frame.php',
+                'https://a12.kora-plus.li/frame.php',
+                'https://a13.kora-plus.li/frame.php'
             ],
             APP_NAME: 'Sport TV',
             P_VALUE: 12
@@ -220,17 +223,18 @@
         let edgeList = [];
         let currentPlayer = null;
         let matchData = null;
+        let activeChannel = null;
         let activeUrl = '';
         let activeType = '';
+        let activeLabel = 'Edge Embed';
 
         const initEdges = (data) => {
             const edges = Array.isArray(data.edges) ? data.edges : [];
             const edgeDomain = data.edge_domain || '';
-            if (edges.length > 0 && edgeDomain) {
-                edgeList = edges.map(e => `https://${e}.${edgeDomain}/frame.php`);
-            } else {
-                edgeList = [];
-            }
+            const dynamicEdges = (edges.length > 0 && edgeDomain)
+                ? edges.map(e => `https://${e}.${edgeDomain}/frame.php`)
+                : [];
+            edgeList = Array.from(new Set([...dynamicEdges, ...CONFIG.FALLBACK_FRAME_URLs]));
         };
 
         const getNextEdgeUrl = () => {
@@ -330,11 +334,15 @@
         };
 
         const reloadActiveStream = () => {
-            if (!activeUrl) return;
-            renderStream(activeUrl, activeType, 'Muat Ulang');
+            if (activeChannel) {
+                selectChannel(activeChannel);
+            } else if (activeUrl) {
+                renderStream(activeUrl, activeType, activeLabel);
+            }
         };
 
         const selectChannel = (channel) => {
+            activeChannel = channel;
             const t = Math.floor(Date.now() / 1000);
             const visitorId = getVisitorId();
             const ch = channel.ch ?? '';
@@ -361,6 +369,7 @@
 
             activeUrl = targetUrl;
             activeType = type;
+            activeLabel = label;
             renderStream(targetUrl, type, label);
         };
 
