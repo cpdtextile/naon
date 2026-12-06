@@ -181,14 +181,14 @@
 
             <div class="stream-toolbar" id="localCompatBar">
                 <div class="stream-toolbar-top">
-                    <div id="localCompatInfo">Sumber: <strong>Edge Embed</strong></div>
+                    <div id="localCompatInfo">Sumber: <strong>Direct Link</strong></div>
                     <div style="display:flex;gap:6px;flex-wrap:wrap;">
                         <a class="btn-compat btn-open-tab" id="btnOpenDirectTab" href="#" rel="noopener noreferrer" target="_blank">Buka Tab Stream</a>
                         <button class="btn-compat" onclick="reloadActiveStream()" type="button">Muat Ulang</button>
                     </div>
                 </div>
                 <div class="stream-warning-outside">
-                    Jika pemutar di bawah kosong atau diblokir server asal, klik <strong>Buka Tab Stream</strong> untuk memutar langsung di tab baru.
+                    Server seperti golygoals.com sering memblokir tampilan di dalam frame web lain. Jika kotak di bawah kosong, klik <strong>Buka Tab Stream</strong> di atas.
                 </div>
             </div>
 
@@ -200,11 +200,6 @@
         <div class="match-card" id="matchInfoCard">
             <div class="card-header" id="matchInfoHeader">Informasi Pertandingan</div>
             <div class="info-grid" id="matchInfo"></div>
-        </div>
-
-        <div class="match-card" id="aboutStreamCard">
-            <div class="card-header" id="aboutStreamHeader">Tentang Siaran</div>
-            <div id="matchDescription" style="color: #d0d0d0; line-height: 1.7;"></div>
         </div>
     </div>
 
@@ -229,7 +224,7 @@
         let activeChannel = null;
         let activeUrl = '';
         let activeType = '';
-        let activeLabel = 'Edge Embed';
+        let activeLabel = 'Direct Link';
 
         const initEdges = (data) => {
             const edges = Array.isArray(data.edges)
@@ -360,12 +355,9 @@
             let targetUrl = '';
             let label = 'Edge Embed';
 
-            if (type === 'HLS' && chLink) {
+            if (chLink && (type === 'HLS' || edge == 0 || /golygoals/i.test(chLink))) {
                 targetUrl = chLink;
-                label = 'HLS Direct';
-            } else if ((type === 'Landscape' || type === 'Frame') && edge == 0 && chLink) {
-                targetUrl = chLink;
-                label = 'Direct Channel';
+                label = type === 'HLS' ? 'HLS Direct' : 'Direct Channel';
             } else {
                 const edgeBase = getNextEdgeUrl();
                 const sep = edgeBase.includes('?') ? '&' : '?';
@@ -391,7 +383,6 @@
                 <div class="info-item"><div class="info-label">Time</div><div class="info-value">${escapeHtml(match.time)} GMT</div></div>
                 ${match.score ? `<div class="info-item"><div class="info-label">Score</div><div class="info-value">${escapeHtml(match.score)}</div></div>` : ''}
             `;
-            document.getElementById('matchDescription').innerHTML = `Siaran pertandingan <strong>${escapeHtml(home)} vs ${escapeHtml(away)}</strong> (${escapeHtml(league)}) pada <strong>${escapeHtml(match.date)}</strong> pukul <strong>${escapeHtml(match.time)} GMT</strong>.`;
         };
 
         const createServerButtons = (channels) => {
